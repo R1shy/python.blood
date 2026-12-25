@@ -1,0 +1,3 @@
+title: python.blood
+description: Blood bindings for embedding CPython through its C API.
+theme: jekyll-theme-minimal
