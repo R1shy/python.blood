@@ -24,13 +24,13 @@
 | `has_error()` / `clear_error()` | Check for or clear a pending Python exception. |
 | `finalize()` | Finalize the process-wide interpreter; returns whether finalization succeeded. |
 
-Calls that convert Blood strings to C strings (`run`, `import_module`, and `get_attr`) need `std.mem.Arena`. `Object.to_utf8()` needs `std.Unsafe` to copy from CPython's borrowed byte pointer. These services, plus `python.blood.Python`, are provided at the call root; the integration test shows the exact wiring.
+Calls that convert Blood strings to C strings (`run`, `import_module`, and `get_attr`) need `std.mem.Arena`. `Object.to_utf8()` needs only `python.blood.Python`; it reads Unicode code points through the CPython API. These services, plus `python.blood.Python`, are provided at the call root; the integration test shows the exact wiring.
 
 ## Ownership and threading
 
 `Object` is linear: close every owned object before finalizing CPython. The host owns interpreter lifetime and GIL policy. `initialize()` does not release the GIL, and this wrapper does not acquire it automatically; call the C API only while the host has the GIL. Finalization is process-wide and can affect other Python-embedding components.
 
-CPython exceptions are returned as `python.blood.Error.PythonRaised`. The Python exception remains pending; `has_error()` detects it and `clear_error()` clears it. `std.Malformed` can also occur when a Blood string contains NUL where a C string is required, or when returned UTF-8 is invalid.
+CPython exceptions are returned as `python.blood.Error.PythonRaised`. The Python exception remains pending; `has_error()` detects it and `clear_error()` clears it. `std.Malformed` can occur when a Blood string contains NUL where a C string is required.
 
 ## Tests
 

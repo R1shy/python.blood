@@ -4,7 +4,7 @@ fn finalize_quiet() needs { Python } {
     let _ = finalize()
 }
 
-fn cpython_round_trip() needs { Python, std.mem.Arena, std.Unsafe } fails { Error, std.Malformed } {
+fn cpython_round_trip() needs { Python, std.mem.Arena } fails { Error, std.Malformed } {
     run("ffi_test_value = 'hello from CPython'\ndef ffi_test_call():\n    return ffi_test_value + '!'\n")?
 
     let main = import_module("__main__")?
@@ -22,10 +22,18 @@ fn cpython_round_trip() needs { Python, std.mem.Arena, std.Unsafe } fails { Erro
     let text = string("Blood to CPython and back")?
     defer text.close()
     assert text.to_utf8()? == "Blood to CPython and back"
+
+    let unicode = string("A¢€🌍")?
+    defer unicode.close()
+    assert unicode.to_utf8()? == "A¢€🌍"
+
+    let empty = string("")?
+    defer empty.close()
+    assert empty.to_utf8()? == ""
 }
 
 test "CPython C API round trip" {
-    provide { Python, std.mem.Arena, std.Unsafe } {
+    provide { Python, std.mem.Arena } {
         initialize()
         errdefer finalize_quiet()
         cpython_round_trip()?

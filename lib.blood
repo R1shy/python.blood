@@ -20,6 +20,8 @@ pub extern service Python {
     fn dec_ref(object: std.ffi.Ptr<u8>) -> () = "Py_DecRef"
     fn unicode_from_utf8(@ptr bytes: [u8], size: std.ffi.CSsize) -> std.ffi.Ptr<u8> = "PyUnicode_FromStringAndSize"
     fn unicode_as_utf8(object: std.ffi.Ptr<u8>, mut size: std.ffi.CSsize) -> std.ffi.Ptr<u8> = "PyUnicode_AsUTF8AndSize"
+    fn unicode_length(object: std.ffi.Ptr<u8>) -> std.ffi.CSsize = "PyUnicode_GetLength"
+    fn unicode_read_char(object: std.ffi.Ptr<u8>, index: std.ffi.CSsize) -> u32 = "PyUnicode_ReadChar"
 }
 
 @derive(Copy, Eq)
@@ -107,21 +109,27 @@ pub fn Object.call0(callable: Object) -> Object needs { Python } fails { Error }
 }
 
 /// Copy a Python Unicode object's UTF-8 contents into an owned Blood string.
-pub fn Object.to_utf8(object: Object) -> str needs { Python, std.Unsafe } fails { Error, std.Malformed } {
+pub fn Object.to_utf8(object: Object) -> str needs { Python } fails { Error } {
     require_initialized()?
-    let size = std.ffi.CSsize.from_i64(0)
-    let data = Python.unicode_as_utf8(object.raw, mut size)
-    if data.is_null() { fail .PythonRaised }
-    let signed_len = size.to_i64()
-    if signed_len < 0 { fail .PythonRaised }
-    let len = signed_len.to_u64()
-    let bytes = std.bytes.Bytes.with_capacity(len)
+    let byte_size = std.ffi.CSsize.from_i64(0)
+    let utf8 = Python.unicode_as_utf8(object.raw, mut byte_size)
+    if utf8.is_null() { fail .PythonRaised }
+    let signed_byte_len = byte_size.to_i64()
+    if signed_byte_len < 0 { fail .PythonRaised }
+    let byte_len = signed_byte_len.to_u64()
+    let signed_char_len = Python.unicode_length(object.raw).to_i64()
+    if signed_char_len < 0 { fail .PythonRaised }
+    let char_len = signed_char_len.to_u64()
+    let text = std.text.with_capacity(byte_len)
     loop (i: u64 = 0) {
-        if i >= len { break }
-        bytes.push_byte(data.read_at(i))
+        if i >= char_len { break }
+        let index = std.ffi.CSsize.from_i64(i.to_i64())
+        let character = Python.unicode_read_char(object.raw, index)
+        if character == std.u32.MAX { fail .PythonRaised }
+        std.text.push_scalar(mut text, character)
         continue(i + 1)
     }
-    bytes.to_str()?
+    text
 }
 
 /// Decrement the owned reference. Do this before interpreter finalization.

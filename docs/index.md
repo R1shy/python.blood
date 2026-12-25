@@ -25,7 +25,7 @@ fn finalize_after_error() needs { python.Python } {
     let _ = python.finalize()
 }
 
-fn check_message() -> () needs { python.Python, std.mem.Arena, std.Unsafe } fails { python.Error, std.Malformed } {
+fn check_message() -> () needs { python.Python, std.mem.Arena } fails { python.Error, std.Malformed } {
     let main = python.import_module("__main__")?
     defer main.close()
     let message = main.get_attr("message")?
@@ -34,7 +34,7 @@ fn check_message() -> () needs { python.Python, std.mem.Arena, std.Unsafe } fail
 }
 
 test "call CPython" {
-    provide { python.Python, std.mem.Arena, std.Unsafe } {
+    provide { python.Python, std.mem.Arena } {
         python.initialize()
         errdefer finalize_after_error()
         python.run("message = 'hello from CPython'")?
@@ -59,7 +59,7 @@ The error cleanup finalizes CPython on propagated failures; `defer` closes each 
 | `has_error()` / `clear_error()` | Check for or clear a pending Python exception. |
 | `finalize()` | Finalize the process-wide interpreter; returns whether it succeeded. |
 
-`run`, `import_module`, and `get_attr` need `std.mem.Arena` to create C strings. `Object.to_utf8()` needs `std.Unsafe` to copy CPython's borrowed byte pointer. A Python exception is reported as `Error.PythonRaised` and remains pending until cleared.
+`run`, `import_module`, and `get_attr` need `std.mem.Arena` to create C strings. `Object.to_utf8()` needs only `python.Python`; it reads Unicode code points through the CPython API. A Python exception is reported as `Error.PythonRaised` and remains pending until cleared.
 
 ## Ownership and threading
 

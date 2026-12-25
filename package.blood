@@ -6,7 +6,8 @@ Package {
             "Py_Initialize", "Py_IsInitialized", "Py_FinalizeEx",
             "PyRun_SimpleStringFlags", "PyErr_Clear", "PyErr_Occurred",
             "PyImport_ImportModule", "PyObject_GetAttrString", "PyObject_CallNoArgs",
-            "Py_DecRef", "PyUnicode_FromStringAndSize", "PyUnicode_AsUTF8AndSize"
+            "Py_DecRef", "PyUnicode_FromStringAndSize", "PyUnicode_AsUTF8AndSize",
+            "PyUnicode_GetLength", "PyUnicode_ReadChar"
         ]
         linux: Link { libs: ["python3.14", "dl", "m"] }
     }
