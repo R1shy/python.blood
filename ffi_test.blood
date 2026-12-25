@@ -1,4 +1,4 @@
-namespace python.blood
+namespace python
 
 fn finalize_quiet() needs { Python } {
     let _ = finalize()
