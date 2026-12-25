@@ -1,4 +1,4 @@
-namespace python
+namespace python.blood
 
 @repr(C) @derive(Copy)
 pub struct CompilerFlags {

@@ -1,7 +1,6 @@
 Package {
     name: "python.blood"
     version: "0.2.0"
-    entry: "python/lib.blood"
     ffi: Ffi {
         symbols: [
             "Py_Initialize", "Py_IsInitialized", "Py_FinalizeEx",
