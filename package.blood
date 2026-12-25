@@ -1,0 +1,13 @@
+Package {
+    name: "python.blood"
+    version: "0.1.0"
+    ffi: Ffi {
+        symbols: [
+            "Py_Initialize", "Py_IsInitialized", "Py_FinalizeEx",
+            "PyRun_SimpleStringFlags", "PyErr_Clear", "PyErr_Occurred",
+            "PyImport_ImportModule", "PyObject_GetAttrString", "PyObject_CallNoArgs",
+            "Py_DecRef", "PyUnicode_FromStringAndSize", "PyUnicode_AsUTF8AndSize"
+        ]
+        linux: Link { libs: ["python3.14", "dl", "m"] }
+    }
+}

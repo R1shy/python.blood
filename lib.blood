@@ -1,0 +1,150 @@
+namespace python.blood
+
+@repr(C) @derive(Copy)
+pub struct CompilerFlags {
+    flags: i32,
+    feature_version: i32
+}
+
+/// CPython's embedding API. The embedding host owns interpreter lifetime and GIL policy.
+pub extern service Python {
+    fn initialize() -> () = "Py_Initialize"
+    fn is_initialized() -> i32 = "Py_IsInitialized"
+    fn finalize() -> i32 = "Py_FinalizeEx"
+    fn run_string(command: std.ffi.CStr, mut flags: CompilerFlags) -> i32 = "PyRun_SimpleStringFlags"
+    fn clear_error() -> () = "PyErr_Clear"
+    fn error_occurred() -> std.ffi.Ptr<u8> = "PyErr_Occurred"
+    fn import_module(name: std.ffi.CStr) -> std.ffi.Ptr<u8> = "PyImport_ImportModule"
+    fn get_attr(object: std.ffi.Ptr<u8>, name: std.ffi.CStr) -> std.ffi.Ptr<u8> = "PyObject_GetAttrString"
+    fn call_no_args(callable: std.ffi.Ptr<u8>) -> std.ffi.Ptr<u8> = "PyObject_CallNoArgs"
+    fn dec_ref(object: std.ffi.Ptr<u8>) -> () = "Py_DecRef"
+    fn unicode_from_utf8(@ptr bytes: [u8], size: std.ffi.CSsize) -> std.ffi.Ptr<u8> = "PyUnicode_FromStringAndSize"
+    fn unicode_as_utf8(object: std.ffi.Ptr<u8>, mut size: std.ffi.CSsize) -> std.ffi.Ptr<u8> = "PyUnicode_AsUTF8AndSize"
+}
+
+@derive(Copy, Eq)
+pub enum Error {
+    NotInitialized,
+    PythonRaised,
+    StringTooLong
+}
+
+/// Owns one new reference. Close every Object before the embedding host finalizes CPython.
+pub linear struct Object {
+    priv raw: std.ffi.Ptr<u8>
+}
+
+/// Initialize CPython if needed. It does not release the GIL; callers must manage GIL access.
+pub fn initialize() needs { Python } {
+    if Python.is_initialized() == 0 {
+        Python.initialize()
+    }
+}
+
+pub fn is_initialized() -> bool needs { Python } {
+    Python.is_initialized() != 0
+}
+
+/// Finalization is process-wide; the caller must close every Object and ensure no other host needs Python.
+pub fn finalize() -> bool needs { Python } {
+    if !is_initialized() { return true }
+    Python.finalize() == 0
+}
+
+fn require_initialized() needs { Python } fails { Error } {
+    if !is_initialized() { fail .NotInitialized }
+}
+
+fn check_non_null(raw: std.ffi.Ptr<u8>) fails { Error } {
+    if raw.is_null() { fail .PythonRaised }
+}
+
+/// Execute source in CPython's __main__ namespace. This executes arbitrary Python code; it is not sandboxed.
+pub fn run(source: str) needs { Python, std.mem.Arena } fails { Error, std.Malformed } {
+    require_initialized()?
+    let command = std.ffi.CStr.from_str(source)?
+    let flags = CompilerFlags { flags: 0, feature_version: 0 }
+    if Python.run_string(command, mut flags) != 0 {
+        fail .PythonRaised
+    }
+}
+
+/// Import a module and return its owned Python reference.
+pub fn import_module(name: str) -> Object needs { Python, std.mem.Arena } fails { Error, std.Malformed } {
+    require_initialized()?
+    let c_name = std.ffi.CStr.from_str(name)?
+    let raw = Python.import_module(c_name)
+    check_non_null(raw)?
+    Object { raw }
+}
+
+/// Create a Python Unicode object from UTF-8, preserving embedded NUL bytes.
+pub fn string(value: str) -> Object needs { Python } fails { Error } {
+    require_initialized()?
+    let bytes = std.bytes.of_str(value)
+    let len = bytes.len()
+    if len > 9223372036854775807u64 { fail .StringTooLong }
+    let raw = Python.unicode_from_utf8(bytes.view_of(), std.ffi.CSsize.from_i64(len.to_i64()))
+    check_non_null(raw)?
+    Object { raw }
+}
+
+/// Return an owned reference to an attribute.
+pub fn Object.get_attr(object: Object, name: str) -> Object needs { Python, std.mem.Arena } fails { Error, std.Malformed } {
+    require_initialized()?
+    let c_name = std.ffi.CStr.from_str(name)?
+    let raw = Python.get_attr(object.raw, c_name)
+    check_non_null(raw)?
+    Object { raw }
+}
+
+/// Call a callable with no positional or keyword arguments; returns its owned result reference.
+pub fn Object.call0(callable: Object) -> Object needs { Python } fails { Error } {
+    require_initialized()?
+    let raw = Python.call_no_args(callable.raw)
+    check_non_null(raw)?
+    Object { raw }
+}
+
+/// Copy a Python Unicode object's UTF-8 contents into an owned Blood string.
+pub fn Object.to_utf8(object: Object) -> str needs { Python, std.Unsafe } fails { Error, std.Malformed } {
+    require_initialized()?
+    let size = std.ffi.CSsize.from_i64(0)
+    let data = Python.unicode_as_utf8(object.raw, mut size)
+    if data.is_null() { fail .PythonRaised }
+    let signed_len = size.to_i64()
+    if signed_len < 0 { fail .PythonRaised }
+    let len = signed_len.to_u64()
+    let bytes = std.bytes.Bytes.with_capacity(len)
+    loop (i: u64 = 0) {
+        if i >= len { break }
+        bytes.push_byte(data.read_at(i))
+        continue(i + 1)
+    }
+    bytes.to_str()?
+}
+
+/// Decrement the owned reference. Do this before interpreter finalization.
+pub fn Object.close(move object: Object) needs { Python } {
+    let Object { raw } = move object
+    Python.dec_ref(raw)
+}
+
+pub fn has_error() -> bool needs { Python } {
+    is_initialized() && !Python.error_occurred().is_null()
+}
+
+pub fn clear_error() needs { Python } {
+    if is_initialized() { Python.clear_error() }
+}
+
+test "null CPython pointers report Python errors" {
+    let got_python_error = try {
+        check_non_null(std.ffi.Ptr.null<u8>())?
+        false
+    } catch {
+        Error.PythonRaised => true,
+        _ => false
+    }
+    assert got_python_error
+}

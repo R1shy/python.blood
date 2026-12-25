@@ -1,0 +1,34 @@
+namespace python.blood
+
+fn finalize_quiet() needs { Python } {
+    let _ = finalize()
+}
+
+fn cpython_round_trip() needs { Python, std.mem.Arena, std.Unsafe } fails { Error, std.Malformed } {
+    run("ffi_test_value = 'hello from CPython'\ndef ffi_test_call():\n    return ffi_test_value + '!'\n")?
+
+    let main = import_module("__main__")?
+    defer main.close()
+    let value = main.get_attr("ffi_test_value")?
+    defer value.close()
+    assert value.to_utf8()? == "hello from CPython"
+
+    let callable = main.get_attr("ffi_test_call")?
+    defer callable.close()
+    let result = callable.call0()?
+    defer result.close()
+    assert result.to_utf8()? == "hello from CPython!"
+
+    let text = string("Blood to CPython and back")?
+    defer text.close()
+    assert text.to_utf8()? == "Blood to CPython and back"
+}
+
+test "CPython C API round trip" {
+    provide { Python, std.mem.Arena, std.Unsafe } {
+        initialize()
+        errdefer finalize_quiet()
+        cpython_round_trip()?
+        assert finalize()
+    }
+}
