@@ -1,3 +1,4 @@
 title: python.blood
+url: https://python.bloodpkgs.org
 description: Blood bindings for embedding CPython through its C API.
 theme: jekyll-theme-minimal
